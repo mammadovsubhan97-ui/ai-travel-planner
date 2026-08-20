@@ -1,11 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
+import TripMap from "./TripMap";
+import WeatherForecast from "./WeatherForecast";
 
 type Activity = {
   time: string;
   activity: string;
   location: string;
+  mapQuery: string;
   details: string;
   duration: string;
   transportation: string;
@@ -17,6 +20,7 @@ type Meal = {
   time: string;
   restaurant: string;
   neighborhood: string;
+  mapQuery: string;
   cuisine: string;
   recommendedOrder: string;
   estimatedCost: string;
@@ -84,7 +88,6 @@ export default function PlanPage() {
   const [interests, setInterests] = useState("");
 
   const [tripPlan, setTripPlan] = useState<TripPlan | null>(null);
-
   const [destinationImage, setDestinationImage] =
     useState<DestinationImage | null>(null);
 
@@ -126,7 +129,8 @@ export default function PlanPage() {
 
       if (!response.ok) {
         setErrorMessage(
-          result.message || "Something went wrong. Please try again."
+          result.message ||
+            "Something went wrong. Please try again."
         );
         return;
       }
@@ -251,7 +255,9 @@ export default function PlanPage() {
                   min="1"
                   max="10"
                   value={days}
-                  onChange={(event) => setDays(event.target.value)}
+                  onChange={(event) =>
+                    setDays(event.target.value)
+                  }
                   placeholder="5"
                   className="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-4 outline-none transition focus:border-blue-500"
                   required
@@ -363,6 +369,10 @@ export default function PlanPage() {
               destinationImage={destinationImage}
             />
 
+            <WeatherForecast
+              destination={tripPlan.destination}
+            />
+
             <div>
               <h2 className="mb-6 text-3xl font-bold">
                 📅 Detailed Daily Itinerary
@@ -467,12 +477,16 @@ export default function PlanPage() {
                 <div className="space-y-4">
                   <BudgetRow
                     label="Transportation"
-                    value={tripPlan.budgetBreakdown.transportation}
+                    value={
+                      tripPlan.budgetBreakdown.transportation
+                    }
                   />
 
                   <BudgetRow
                     label="Accommodation"
-                    value={tripPlan.budgetBreakdown.accommodation}
+                    value={
+                      tripPlan.budgetBreakdown.accommodation
+                    }
                   />
 
                   <BudgetRow
@@ -482,12 +496,16 @@ export default function PlanPage() {
 
                   <BudgetRow
                     label="Activities"
-                    value={tripPlan.budgetBreakdown.activities}
+                    value={
+                      tripPlan.budgetBreakdown.activities
+                    }
                   />
 
                   <BudgetRow
                     label="Emergency Reserve"
-                    value={tripPlan.budgetBreakdown.emergencyReserve}
+                    value={
+                      tripPlan.budgetBreakdown.emergencyReserve
+                    }
                   />
                 </div>
               </section>
@@ -744,6 +762,11 @@ function DetailedActivityCard({
           title="Booking Advice"
           text={activity.bookingAdvice}
         />
+
+        <TripMap
+          title={activity.activity}
+          mapQuery={activity.mapQuery}
+        />
       </div>
     </section>
   );
@@ -777,7 +800,10 @@ function MealCard({
       <div className="mt-4 space-y-3 text-sm text-zinc-300">
         <MealDetail label="Time" value={meal.time} />
 
-        <MealDetail label="Cuisine" value={meal.cuisine} />
+        <MealDetail
+          label="Cuisine"
+          value={meal.cuisine}
+        />
 
         <MealDetail
           label="What to order"
@@ -803,6 +829,13 @@ function MealCard({
         <p className="leading-6 text-zinc-300">
           {meal.transportation}
         </p>
+      </div>
+
+      <div className="mt-4">
+        <TripMap
+          title={meal.restaurant}
+          mapQuery={meal.mapQuery}
+        />
       </div>
     </section>
   );

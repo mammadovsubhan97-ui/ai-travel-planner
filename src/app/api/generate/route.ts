@@ -10,6 +10,10 @@ const Activity = z.object({
   time: z.string(),
   activity: z.string(),
   location: z.string(),
+
+  // Used by Google Maps to find the correct place.
+  mapQuery: z.string(),
+
   details: z.string(),
   duration: z.string(),
   transportation: z.string(),
@@ -21,6 +25,10 @@ const Meal = z.object({
   time: z.string(),
   restaurant: z.string(),
   neighborhood: z.string(),
+
+  // Used by Google Maps to find the restaurant.
+  mapQuery: z.string(),
+
   cuisine: z.string(),
   recommendedOrder: z.string(),
   estimatedCost: z.string(),
@@ -48,43 +56,49 @@ const TripDay = z.object({
   estimatedCost: z.string(),
 });
 
-const TripPlan = z.object({
-  title: z.string(),
-  summary: z.string(),
-  destination: z.string(),
-  departureCity: z.string(),
-  startDate: z.string(),
-  totalBudget: z.string(),
-  travelers: z.string(),
-  travelStyle: z.string(),
+function createTripPlanSchema(numberOfDays: number) {
+  return z.object({
+    title: z.string(),
+    summary: z.string(),
+    destination: z.string(),
+    departureCity: z.string(),
+    startDate: z.string(),
+    totalBudget: z.string(),
+    travelers: z.string(),
+    travelStyle: z.string(),
 
-  days: z.array(TripDay),
+    days: z.array(TripDay).length(numberOfDays),
 
-  transportationAdvice: z.string(),
-  accommodationAdvice: z.string(),
+    transportationAdvice: z.string(),
+    accommodationAdvice: z.string(),
 
-  budgetBreakdown: z.object({
-    transportation: z.string(),
-    accommodation: z.string(),
-    food: z.string(),
-    activities: z.string(),
-    emergencyReserve: z.string(),
-  }),
+    budgetBreakdown: z.object({
+      transportation: z.string(),
+      accommodation: z.string(),
+      food: z.string(),
+      activities: z.string(),
+      emergencyReserve: z.string(),
+    }),
 
-  travelTips: z.array(z.string()),
-});
+    travelTips: z.array(z.string()).min(6),
+  });
+}
 
 type UnsplashPhoto = {
   urls: {
     regular: string;
   };
+
   alt_description: string | null;
+
   user: {
     name: string;
+
     links: {
       html: string;
     };
   };
+
   links: {
     html: string;
   };
@@ -226,17 +240,21 @@ export async function POST(request: Request) {
       );
     }
 
+    const TripPlan = createTripPlanSchema(numberOfDays);
+
     const [aiResponse, destinationImage] = await Promise.all([
       openai.responses.parse({
         model: "gpt-4o-mini",
+        max_output_tokens: 16000,
 
         input: [
           {
             role: "system",
+
             content: `
 You are a highly detailed professional travel planner.
 
-Create realistic and geographically efficient itineraries.
+Create realistic, geographically efficient itineraries.
 
 Follow these rules:
 
@@ -247,17 +265,46 @@ Follow these rules:
 - Organize nearby activities together.
 - Include realistic travel time between places.
 - Include arrival and departure logistics when appropriate.
-- Present prices as estimates.
-- Do not invent transit lines, station names, restaurants, prices,
-  opening hours, or admission rules.
+- Present all prices as estimates.
+- Do not invent transit lines, station names, restaurants,
+  addresses, prices, opening hours, or admission rules.
 - When a current detail is uncertain, tell the traveler to verify it.
 - Keep the complete trip within the requested budget.
+- Return exactly the requested number of days.
+
+GOOGLE MAPS LOCATION RULES:
+
+- Every morning, afternoon, evening, breakfast, lunch, and dinner
+  must include a mapQuery.
+- mapQuery must be a concise Google Maps searchable phrase.
+- Include the place name, city, and country.
+- Include the neighborhood when it improves accuracy.
+- Do not invent street numbers or exact addresses.
+- Use official or commonly recognized place names when known.
+- If recommending a general area instead of a specific business,
+  make the mapQuery the neighborhood or landmark area.
             `.trim(),
           },
+
           {
             role: "user",
+
             content: `
 Create a highly detailed ${numberOfDays}-day travel itinerary.
+
+IMPORTANT:
+Create exactly ${numberOfDays} separate daily plans.
+
+The days array must contain exactly ${numberOfDays} items:
+
+${Array.from(
+  { length: numberOfDays },
+  (_, index) => `- Day ${index + 1}`
+).join("\n")}
+
+Do not stop after Day 1.
+Do not combine multiple days into one item.
+Complete every requested day before finishing.
 
 TRIP INFORMATION
 
@@ -282,23 +329,43 @@ ${travelStyle}
 Interests and preferences:
 ${interests}
 
-Create exactly ${numberOfDays} daily plans.
+DATE REQUIREMENT
 
-Begin with the supplied start date and use the correct calendar date
-for every day.
+Begin on ${startDate}.
+
+Create one consecutive calendar date for every day:
+
+- Day 1 uses the trip start date.
+- Day 2 uses the following date.
+- Continue through Day ${numberOfDays}.
 
 FOR EVERY MORNING, AFTERNOON, AND EVENING, INCLUDE:
 
 1. Suggested starting time
 2. Specific attraction, neighborhood, or activity
 3. Location or area
-4. Detailed explanation of what to do
-5. Recommended duration
-6. Step-by-step transportation instructions
-7. Transit lines and station names when confidently known
-8. Walking time when relevant
-9. Estimated admission and transportation cost
-10. Booking or reservation advice
+4. A Google Maps mapQuery
+5. Detailed explanation of what to do
+6. Recommended duration
+7. Step-by-step transportation instructions
+8. Transit lines and station names when confidently known
+9. Walking time when relevant
+10. Estimated admission and transportation cost
+11. Booking or reservation advice
+
+MAP QUERY EXAMPLES
+
+Good:
+- "Museu Picasso de Barcelona, Barcelona, Spain"
+- "Barceloneta Beach, Barcelona, Spain"
+- "Sagrada Família, Barcelona, Spain"
+- "Gothic Quarter, Barcelona, Spain"
+
+Bad:
+- "Museum"
+- "Beach"
+- "Downtown"
+- An invented street address
 
 FOR EVERY DAY, INCLUDE THREE MEALS:
 
@@ -306,6 +373,7 @@ BREAKFAST:
 - Suggested time
 - Specific café or restaurant when confidently known
 - Neighborhood
+- Google Maps mapQuery
 - Cuisine
 - Recommended food and drink
 - Estimated cost for all travelers
@@ -316,6 +384,7 @@ LUNCH:
 - Suggested time
 - Specific restaurant when confidently known
 - Neighborhood
+- Google Maps mapQuery
 - Cuisine
 - Recommended food and drink
 - Estimated cost for all travelers
@@ -326,16 +395,31 @@ DINNER:
 - Suggested time
 - Specific restaurant when confidently known
 - Neighborhood
+- Google Maps mapQuery
 - Cuisine
 - Recommended food and drink
 - Estimated cost for all travelers
 - Reservation advice
 - Transportation instructions
 
-When you cannot confidently recommend a current restaurant, recommend
-a specific neighborhood and restaurant type rather than inventing one.
+When you cannot confidently recommend a current restaurant:
 
-ALSO INCLUDE FOR EACH DAY:
+- Recommend a specific neighborhood and restaurant type.
+- Use the neighborhood as the mapQuery.
+- Do not invent a restaurant.
+
+Example:
+
+restaurant:
+"Traditional tapas restaurant in El Born"
+
+neighborhood:
+"El Born"
+
+mapQuery:
+"El Born, Barcelona, Spain"
+
+ALSO INCLUDE FOR EVERY DAY:
 
 - Daily transportation summary
 - Indoor or bad-weather backup plan
@@ -347,7 +431,22 @@ FOR THE COMPLETE TRIP, INCLUDE:
 - Recommended accommodation neighborhoods
 - Complete budget breakdown
 - At least six useful travel tips
-- Advice about reservations, payments, local customs, safety, and timing
+- Reservation advice
+- Payment advice
+- Local customs
+- Safety information
+- Timing advice
+
+FINAL CHECK BEFORE RESPONDING:
+
+- The days array contains exactly ${numberOfDays} items.
+- Day 1 through Day ${numberOfDays} are included.
+- Every day contains morning, afternoon, and evening.
+- Every day contains breakfast, lunch, and dinner.
+- Every activity and meal contains a useful mapQuery.
+- Every mapQuery includes the destination city or area.
+- No mapQuery contains an invented address.
+- Do not return an incomplete itinerary.
 
 Make the itinerary detailed, specific, and practical.
 Do not make the response brief or generic.
@@ -372,7 +471,24 @@ Do not make the response brief or generic.
       return Response.json(
         {
           success: false,
-          message: "The AI did not return a valid trip plan.",
+          message:
+            "The AI did not return a valid complete trip plan.",
+        },
+        { status: 500 }
+      );
+    }
+
+    if (tripPlan.days.length !== numberOfDays) {
+      console.error(
+        `Wrong number of days. Requested: ${numberOfDays}. Returned: ${tripPlan.days.length}.`
+      );
+
+      return Response.json(
+        {
+          success: false,
+          message:
+            `The AI returned ${tripPlan.days.length} day(s), ` +
+            `but you requested ${numberOfDays}. Please try again.`,
         },
         { status: 500 }
       );
