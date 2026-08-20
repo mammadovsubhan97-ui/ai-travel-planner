@@ -178,7 +178,13 @@ export default function PlanPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black px-6 py-10 text-white">
+    <main
+      className="min-h-screen bg-black bg-cover bg-center bg-fixed px-6 py-10 text-white"
+      style={{
+        backgroundImage:
+          "linear-gradient(rgba(0,0,0,0.68), rgba(0,0,0,0.82)), url('/plan-background.png')",
+      }}
+    >
       <div className="mx-auto w-full max-w-6xl">
         <h1 className="mb-3 text-center text-4xl font-bold sm:text-5xl">
           🌍 Plan Your Trip
