@@ -43,12 +43,12 @@ In the Vercel project, open **Firewall > Configure > + New Rule**:
 | If | Request Path equals `/api/generate` |
 | Then | Rate Limit |
 | Strategy | Fixed Window |
-| Time window | 600 seconds |
-| Request limit | 10 |
+| Time window | 60 seconds |
+| Request limit | 5 |
 | Key | IP |
 | Action | Too Many Requests (429) |
 
-Select **Save Rule**, then **Review Changes** and **Publish**. Hobby projects can have one rate limit rule each. If several Vercel projects serve this app, add the rule to every one of them.
+Select **Save Rule**, then **Review Changes** and **Publish**. Hobby projects can have one rate limit rule each. If several Vercel projects serve this app, add the rule to every one of them. This app's rule, 5 requests per 60 seconds per IP, is configured on all three of its Vercel projects.
 
 ## 3. Limit OpenAI spending
 
