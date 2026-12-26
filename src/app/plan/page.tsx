@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { useRef, useState } from "react";
+import { TRIP_LIMITS } from "@/lib/trip-limits";
 import TripMap from "./TripMap";
 import WeatherForecast from "./WeatherForecast";
 
@@ -212,6 +214,7 @@ export default function PlanPage() {
                   setDestination(event.target.value)
                 }
                 placeholder="Paris"
+                maxLength={TRIP_LIMITS.placeLength}
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-4 outline-none transition focus:border-blue-500"
                 required
               />
@@ -229,6 +232,7 @@ export default function PlanPage() {
                   setDepartureCity(event.target.value)
                 }
                 placeholder="New York"
+                maxLength={TRIP_LIMITS.placeLength}
                 className="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-4 outline-none transition focus:border-blue-500"
                 required
               />
@@ -259,7 +263,7 @@ export default function PlanPage() {
                 <input
                   type="number"
                   min="1"
-                  max="10"
+                  max={TRIP_LIMITS.days}
                   value={days}
                   onChange={(event) =>
                     setDays(event.target.value)
@@ -278,6 +282,7 @@ export default function PlanPage() {
                 <input
                   type="number"
                   min="1"
+                  max={TRIP_LIMITS.budget}
                   value={budget}
                   onChange={(event) =>
                     setBudget(event.target.value)
@@ -298,6 +303,7 @@ export default function PlanPage() {
                 <input
                   type="number"
                   min="1"
+                  max={TRIP_LIMITS.travelers}
                   value={travelers}
                   onChange={(event) =>
                     setTravelers(event.target.value)
@@ -341,6 +347,7 @@ export default function PlanPage() {
                   setInterests(event.target.value)
                 }
                 placeholder="Museums, beaches, local food, shopping, history, nightlife..."
+                maxLength={TRIP_LIMITS.interestsLength}
                 rows={4}
                 className="w-full resize-none rounded-xl border border-zinc-700 bg-zinc-900 p-4 outline-none transition focus:border-blue-500"
                 required
@@ -579,9 +586,14 @@ function TripHero({
     <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
       {destinationImage && (
         <div className="relative">
-          <img
+          {/* Unsplash requires its photos to load from its own servers. */}
+          <Image
             src={destinationImage.imageUrl}
             alt={destinationImage.altText}
+            width={1080}
+            height={720}
+            loading="eager"
+            unoptimized
             className="h-72 w-full object-cover sm:h-96"
           />
 

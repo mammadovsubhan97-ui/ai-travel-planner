@@ -1,6 +1,25 @@
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { z } from "zod";
+import {
+  createRateLimiter,
+  getClientKey,
+  readJsonBody,
+} from "@/lib/api-guard";
+import { parseTripRequest } from "@/lib/trip-request";
+
+const MAX_BODY_BYTES = 10_000;
+
+// Every accepted request is a paid OpenAI call, so both limits are strict.
+const checkClientLimit = createRateLimiter({
+  limit: 5,
+  windowMs: 10 * 60 * 1000,
+});
+
+const checkOverallLimit = createRateLimiter({
+  limit: 60,
+  windowMs: 60 * 60 * 1000,
+});
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
@@ -175,70 +194,51 @@ async function getDestinationImage(destination: string) {
 
 export async function POST(request: Request) {
   try {
+    const body = await readJsonBody(request, MAX_BODY_BYTES);
+
+    if (!body.ok) {
+      return Response.json(
+        { success: false, message: body.message },
+        { status: body.status }
+      );
+    }
+
+    const parsedRequest = parseTripRequest(body.data);
+
+    if (!parsedRequest.ok) {
+      return Response.json(
+        { success: false, message: parsedRequest.message },
+        { status: 400 }
+      );
+    }
+
+    const retryAfter =
+      checkClientLimit(getClientKey(request)) || checkOverallLimit("all");
+
+    if (retryAfter > 0) {
+      return Response.json(
+        {
+          success: false,
+          message:
+            "Too many trips have been requested. Please try again later.",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(retryAfter) },
+        }
+      );
+    }
+
     const {
       destination,
       departureCity,
       startDate,
-      days,
-      budget,
-      travelers,
+      days: numberOfDays,
+      budget: totalBudget,
+      travelers: numberOfTravelers,
       travelStyle,
       interests,
-    } = await request.json();
-
-    if (
-      !destination ||
-      !departureCity ||
-      !startDate ||
-      !days ||
-      !budget ||
-      !travelers ||
-      !travelStyle ||
-      !interests
-    ) {
-      return Response.json(
-        {
-          success: false,
-          message: "Please complete every field.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const numberOfDays = Number(days);
-    const totalBudget = Number(budget);
-    const numberOfTravelers = Number(travelers);
-
-    if (
-      !Number.isInteger(numberOfDays) ||
-      numberOfDays < 1 ||
-      numberOfDays > 10
-    ) {
-      return Response.json(
-        {
-          success: false,
-          message:
-            "Please choose between 1 and 10 days for a detailed itinerary.",
-        },
-        { status: 400 }
-      );
-    }
-
-    if (
-      !Number.isFinite(totalBudget) ||
-      totalBudget <= 0 ||
-      !Number.isInteger(numberOfTravelers) ||
-      numberOfTravelers < 1
-    ) {
-      return Response.json(
-        {
-          success: false,
-          message:
-            "Please enter a valid budget and number of travelers.",
-        },
-        { status: 400 }
-      );
-    }
+    } = parsedRequest.trip;
 
     const TripPlan = createTripPlanSchema(numberOfDays);
 

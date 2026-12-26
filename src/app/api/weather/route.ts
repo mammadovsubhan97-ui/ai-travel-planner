@@ -1,3 +1,22 @@
+import { z } from "zod";
+import {
+  createRateLimiter,
+  getClientKey,
+  readJsonBody,
+} from "@/lib/api-guard";
+
+const MAX_BODY_BYTES = 1_000;
+
+const checkClientLimit = createRateLimiter({
+  limit: 30,
+  windowMs: 60 * 1000,
+});
+
+const Coordinates = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+
 type WeatherApiResponse = {
     current?: {
       temperature_2m: number;
@@ -17,15 +36,18 @@ type WeatherApiResponse = {
   
   export async function POST(request: Request) {
     try {
-      const body = await request.json();
+      const body = await readJsonBody(request, MAX_BODY_BYTES);
   
-      const latitude = Number(body.latitude);
-      const longitude = Number(body.longitude);
+      if (!body.ok) {
+        return Response.json(
+          { error: body.message },
+          { status: body.status }
+        );
+      }
   
-      if (
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude)
-      ) {
+      const coordinates = Coordinates.safeParse(body.data);
+  
+      if (!coordinates.success) {
         return Response.json(
           {
             error: "Valid latitude and longitude are required.",
@@ -35,6 +57,23 @@ type WeatherApiResponse = {
           }
         );
       }
+  
+      const retryAfter = checkClientLimit(getClientKey(request));
+  
+      if (retryAfter > 0) {
+        return Response.json(
+          {
+            error:
+              "Too many weather requests. Please wait a minute and try again.",
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(retryAfter) },
+          }
+        );
+      }
+  
+      const { latitude, longitude } = coordinates.data;
   
       const parameters = new URLSearchParams({
         latitude: latitude.toString(),

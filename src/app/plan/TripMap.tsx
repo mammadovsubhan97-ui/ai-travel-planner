@@ -12,6 +12,13 @@ type MapPosition = {
   lng: number;
 };
 
+type GeocodeResult = {
+  query: string;
+  position: MapPosition | null;
+  formattedAddress: string;
+  error: string;
+};
+
 type TripMapProps = {
   mapQuery?: string;
   destination?: string;
@@ -33,17 +40,8 @@ export default function TripMap({
   defaultOpen = false,
 }: TripMapProps) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
-  const [position, setPosition] =
-    useState<MapPosition | null>(null);
-
-  const [formattedAddress, setFormattedAddress] =
-    useState("");
-
-  const [geocodingError, setGeocodingError] =
-    useState("");
-
-  const [isFindingLocation, setIsFindingLocation] =
-    useState(false);
+  const [geocodeResult, setGeocodeResult] =
+    useState<GeocodeResult | null>(null);
 
   const [map, setMap] =
     useState<google.maps.Map | null>(null);
@@ -74,10 +72,7 @@ export default function TripMap({
       return;
     }
 
-    setIsFindingLocation(true);
-    setGeocodingError("");
-    setPosition(null);
-    setFormattedAddress("");
+    let isCancelled = false;
 
     const geocoder = new google.maps.Geocoder();
 
@@ -86,7 +81,9 @@ export default function TripMap({
         address: searchQuery,
       },
       (results, status) => {
-        setIsFindingLocation(false);
+        if (isCancelled) {
+          return;
+        }
 
         if (
           status !== google.maps.GeocoderStatus.OK ||
@@ -99,9 +96,12 @@ export default function TripMap({
             searchQuery
           );
 
-          setGeocodingError(
-            "Google Maps could not find this location."
-          );
+          setGeocodeResult({
+            query: searchQuery,
+            position: null,
+            formattedAddress: "",
+            error: "Google Maps could not find this location.",
+          });
 
           return;
         }
@@ -109,17 +109,32 @@ export default function TripMap({
         const bestResult = results[0];
         const location = bestResult.geometry.location;
 
-        setPosition({
-          lat: location.lat(),
-          lng: location.lng(),
+        setGeocodeResult({
+          query: searchQuery,
+          position: {
+            lat: location.lat(),
+            lng: location.lng(),
+          },
+          formattedAddress: bestResult.formatted_address,
+          error: "",
         });
-
-        setFormattedAddress(
-          bestResult.formatted_address
-        );
       }
     );
+
+    return () => {
+      isCancelled = true;
+    };
   }, [isLoaded, searchQuery]);
+
+  // Ignore a result that belongs to a previous search.
+  const currentResult =
+    geocodeResult?.query === searchQuery ? geocodeResult : null;
+
+  const position = currentResult?.position ?? null;
+  const formattedAddress = currentResult?.formattedAddress ?? "";
+  const geocodingError = currentResult?.error ?? "";
+  const isFindingLocation =
+    isLoaded && searchQuery !== "" && currentResult === null;
 
   useEffect(() => {
     if (!map || !position || !isOpen) {
